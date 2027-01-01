@@ -284,14 +284,14 @@ const LZ=10.4, NC=13,  PITCH=MY/6, RW=(NC*PITCH-2*MY)/2;
 function loopPos(u){const L=NC*PITCH;u=((u%L)+L)%L;
   if(u<=MY)return {y:MY+.75-u,o:0};u-=MY;if(u<=RW)return {y:.75,o:u};u-=RW;if(u<=MY)return {y:.75+u,o:RW};u-=MY;return {y:MY+.75,o:RW-u}}
 const HX=[GOX+1.5*C,GOX+4.5*C];   /* where each robot arm picks from the conveyor */
-const FLEET={carton:{floor:'up',n:6,max:15,color:'#f59e0b',tag:'W',v:1.35,a:1.6,turn:5},store:{floor:'gr',n:4,max:5,color:'#7c9cff',tag:'S',v:2.4,a:1.6,turn:2.4},load:{floor:'gr',n:2,max:3,color:'#e5649a',tag:'L',v:2.4,a:1.6,turn:2.4}};
+const FLEET={carton:{floor:'up',n:12,max:12,color:'#f59e0b',tag:'W',v:1.35,a:1.6,turn:5},store:{floor:'gr',n:4,max:5,color:'#7c9cff',tag:'S',v:2.4,a:1.6,turn:2.4},load:{floor:'gr',n:2,max:3,color:'#e5649a',tag:'L',v:2.4,a:1.6,turn:2.4}};
 /* rotate a floor offset by a heading */
 const rot=(x,z,h)=>({x:x*Math.cos(h)+z*Math.sin(h),z:-x*Math.sin(h)+z*Math.cos(h)});
 /* move a pallet and its cartons as one rigid body */
 function setPallet(p,x,y,z,ry){p.x=x;p.y=y;p.z=z;p.ry=ry;for(const c of p.load){const o=rot(c.off.x,c.off.z,ry);c.x=x+o.x;c.y=y+c.off.y;c.z=z+o.z;c.ry=ry}}
 function makeWorld(cfg={},seed=7){
   let rs=seed;const rnd=()=>(rs=(rs*16807)%2147483647)/2147483647;
-  const n=Object.assign({carton:6,store:4,load:2},cfg);
+  const n=Object.assign({carton:12,store:5,load:3},cfg);
   const W={t:0,rnd,nid:0,items:new Map(),G:{up:upperGraph(),gr:groundGraph()},owner:{up:{},gr:{}},fleet:{up:[],gr:[]},robots:[],claim:{},log:[],orders:[],oid:0,nextOrder:90,surge:0,
     stats:{wrapped:0,in:0,lifted:0,palletised:0,stored:0,shippedP:0,shippedC:0,trucks:0,missions:0,mtime:0,minGap:99,waitMax:0}};
   const say=m=>{W.log.push({t:W.t,m});if(W.log.length>200)W.log.shift()};W.say=say;
@@ -958,7 +958,7 @@ function buildScene(cv){
 
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 $$('[data-logo]').forEach(i=>i.src=LOGO_DARK);
-const cfg={carton:6,store:4,load:2};
+const cfg={carton:12,store:5,load:3};
 let W,acc=0;
 const ST={running:true,speed:2,view:'overview',follow:null,labels:true,cells:true,paths:false};
 function restart(){W=makeWorld(cfg,1+Math.floor(Math.random()*1e6));addOrder(W,3);W.say('Warehouse started');ST.follow=null}
@@ -1051,7 +1051,7 @@ $('#run').onclick=()=>{ST.running=!ST.running;$('#run').textContent=ST.running?'
 $('#speeds').onclick=e=>{const b=e.target.closest('button');if(!b)return;ST.speed=+b.dataset.s;$$('#speeds button').forEach(x=>x.classList.toggle('on',x===b))};
 $('#order').onclick=()=>{if(W.orders.filter(o=>o.state==='Waiting').length<6)addOrder(W);else W.say('Order queue is full');refresh()};
 $('#surge').onclick=()=>{W.surge=W.t+600;W.nextOrder=W.t;W.say('Order surge for 10 minutes');refresh()};
-const FL=[['carton','Deck pickers (no restart)',2,15],['store','Wrap and put-away stackers',1,5],['load','Loading stackers',1,3]];
+const FL=[['carton','Deck pickers (no restart)',2,12],['store','Wrap and put-away stackers',1,5],['load','Loading stackers',1,3]];
 $('#fleet').innerHTML=FL.map(([k,l,a,b])=>`<div class="frow"><span><span class="dot" style="background:${FLEET[k].color}"></span>${l}</span><select data-k="${k}" aria-label="${l}">${range(a,b).map(n=>`<option${n===cfg[k]?' selected':''}>${n}</option>`).join('')}</select></div>`).join('')+`<div class="frow"><span><span class="dot" style="background:#f28c28"></span>Palletising robot arms</span><span>2</span></div>`;
 $('#fleet').onchange=e=>{const k=e.target.dataset.k;cfg[k]=+e.target.value;if(k==='carton')setPickers(W,cfg[k]);else restart();refresh()};
 $$('.tg').forEach(b=>b.onclick=()=>{ST[b.dataset.t]=!ST[b.dataset.t];b.classList.toggle('on')});
