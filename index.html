@@ -305,7 +305,7 @@ function makeWorld(cfg={},seed=7){
   W.lifts=[{z:LZ,top:W.out,bot:W.gbelt,u:0,v:0,moving:false,t:0,c:Array(NC).fill(null)}];
   /* upper AMR racks: every cell has two faces and three levels */
   W.urack=[];
-  for(const gz of [2,6])for(const gx of UCOL)for(const face of [-1,1]){
+  for(const gz of [2,10])for(const gx of UCOL)for(const face of [-1,1]){
     const bay=gx+','+(gz+face),x=UOX+gx*C,z=UOZ+gz*C+face*.28;
     LV.forEach((h,l)=>{const s={bay,x,y:MY+h,z,c:null,busy:false};if(rnd()<.7){s.c=item('carton',x,s.y,z);}W.urack.push(s)})}
   /* ground pallet racks */
