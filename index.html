@@ -141,7 +141,7 @@ svg .flow{animation:fl .5s linear infinite}@keyframes fl{to{stroke-dashoffset:-1
   <div class="r"><a href="https://industronics.uk" target="_blank" rel="noopener"><img data-logo alt="Industronics Engineering"></a><a class="url" href="https://industronics.uk" target="_blank" rel="noopener">industronics.uk</a></div>
   <div class="kick">INTRALOGISTICS SIMULATION</div>
   <h1>Robot Arm + AMR Warehouse</h1>
-  <div class="sub">30 ft storage deck, twin vertical lifts, robot-arm palletising, wrapping, pallet stacker AMRs and truck loading, with traffic control.</div>
+  <div class="sub">30 ft storage deck, one vertical lift, robot-arm palletising, wrapping, pallet stacker AMRs and truck loading, with traffic control.</div>
 </div>
 <div class="p" id="log"><div class="lab">Warehouse events</div><div id="llines"></div></div>
 <div class="p" id="info"></div>
@@ -280,8 +280,7 @@ function beltStep(b,dt){
 /* ---------- world ---------- */
 const LV=[.35,1.15,1.95], PLV=[.1,1.55,3.0];
 /* the lift tower is a loop of shelves: down the working side, back up the return side */
-const LZ=10.4, LZ2=13.4, XD=-3.4, XR=8.6, NC=13,  /* two lifts, upper divert, lower transfer */
-       PITCH=MY/6, RW=(NC*PITCH-2*MY)/2;
+const LZ=10.4, NC=13,  PITCH=MY/6, RW=(NC*PITCH-2*MY)/2;
 function loopPos(u){const L=NC*PITCH;u=((u%L)+L)%L;
   if(u<=MY)return {y:MY+.75-u,o:0};u-=MY;if(u<=RW)return {y:.75,o:u};u-=RW;if(u<=MY)return {y:.75+u,o:RW};u-=MY;return {y:MY+.75,o:RW-u}}
 const HX=[GOX+1.5*C,GOX+4.5*C];   /* where each robot arm picks from the conveyor */
@@ -300,17 +299,10 @@ function makeWorld(cfg={},seed=7){
   /* conveyors and lift */
   W.out=makeBelt(-24.5,1,23.5,MY+.75,10.4,.95);
   W.inn=makeBelt(-2.4,-1,22.1,MY+.75,-13.4,.95);
-  const zBelt=(x,z,dir,len,y)=>Object.assign(makeBelt(x,dir,len,y,z,.95),{axis:'z'});
-  /* every second carton (or whichever line is emptier) is transferred across to the second lift */
-  W.cross=zBelt(XD,LZ,1,LZ2-LZ,MY+.75);
-  W.out2=makeBelt(XD,1,-1-XD,MY+.75,LZ2,.95);
-  /* lift 1 feeds robot arm 1 in a straight line; lift 2 runs past arm 1 and transfers back to feed arm 2 */
-  W.gbelt=makeBelt(1.2,1,HX[0]-1.2,.75,LZ,.95);
-  W.gb1=makeBelt(1.2,1,XR-1.2,.75,LZ2,.95);
-  W.gx=zBelt(XR,LZ2,-1,LZ2-LZ,.75);
-  W.gb2=makeBelt(XR,1,HX[1]-XR,.75,LZ,.95);
+  /* one lift; one ground conveyor passes robot arm 1 and ends at robot arm 2 */
+  W.gbelt=makeBelt(1.2,1,HX[1]-1.2,.75,LZ,.95);
   W.flip=0;
-  W.lifts=[[LZ,W.out,W.gbelt],[LZ2,W.out2,W.gb1]].map(([z,top,bot])=>({z,top,bot,u:0,v:0,moving:false,t:0,c:Array(NC).fill(null)}));
+  W.lifts=[{z:LZ,top:W.out,bot:W.gbelt,u:0,v:0,moving:false,t:0,c:Array(NC).fill(null)}];
   /* upper AMR racks: every cell has two faces and three levels */
   W.urack=[];
   for(const gz of [2,6])for(const gx of UCOL)for(const face of [-1,1]){
@@ -480,12 +472,12 @@ function swing(a,target){let m=null,t=0;return ()=>{
 const HIGH=1.75;
 function armStep(W,a){
   if(!a.q.length){
-    const st=W.stations.slice(a.k*2,a.k*2+2).find(s=>s.p&&!s.p.way&&!s.full&&!s.taken),b=a.k?W.gb2:W.gbelt,sp=beltS(b,a.px);
+    const st=W.stations.slice(a.k*2,a.k*2+2).find(s=>s.p&&!s.p.way&&!s.full&&!s.taken),b=W.gbelt,sp=beltS(b,a.px);
     if(st){let c=null,hold=0;
       const over=()=>({x:c.x,y:HIGH,z:c.z}),onto=()=>({x:c.x,y:c.y+.2,z:c.z});
       const slot=()=>{const o=W.PSLOT(st.p.load.length);return {x:st.p.x+o.x,y:st.p.y+o.y+.2,z:st.p.z+o.z}},above=()=>Object.assign(slot(),{y:HIGH});
       a.q.push(swing(a,()=>({x:a.px,y:HIGH,z:W.gbelt.z})),
-        ()=>{a.task='Waiting for a carton';c=b.q.find(c=>!c.way&&Math.abs(c.s-sp)<=.5);if(!c)return false;hold=c.s;b.holds.add(hold);a.task='Palletising';return true},
+        ()=>{a.task='Waiting for a carton';const next=a.k===0&&W.stations.slice(2,4).some(s=>s.p&&!s.full&&!s.taken);c=b.q.find(c=>!c.way&&Math.abs(c.s-sp)<=.5&&!(next&&c.pass));if(!c)return false;hold=c.s;b.holds.add(hold);a.task='Palletising';return true},
         swing(a,onto),()=>{b.holds.delete(hold);beltTake(b,c);a.load=c;c.holder=a;return true},
         swing(a,over),swing(a,above),swing(a,slot),
         ()=>{const i=st.p.load.length;c=a.load;a.load=null;c.holder=null;c.on=st.p.id;c.off=W.PSLOT(i);c.ry=0;st.p.load.push(c);a.placed++;W.stats.palletised++;if(st.p.load.length>=8){st.full=true;W.say(`Pallet complete at station ${st.k+1}`)}return true},
@@ -572,29 +564,13 @@ function liftStep(W,L){
   }else{
     L.t+=DT;
     const b=L.c[bot];
-    if(b&&!b.way&&b.holder===L&&beltFree(L.bot,0)){L.c[bot]=null;beltPut(L.bot,b,0);send(b,[{x:L.bot.x0,y:.75,z:L.z}]);b.holder=L.bot;W.stats.lifted++}
+    if(b&&!b.way&&b.holder===L&&beltFree(L.bot,0)){L.c[bot]=null;b.pass=(W.flip^=1)===1;beltPut(L.bot,b,0);send(b,[{x:L.bot.x0,y:.75,z:L.z}]);b.holder=L.bot;W.stats.lifted++}
     const c=L.top.q[0];
     if(c&&!c.way&&c.s>=L.top.len-.01&&!L.c[top]&&L.t>.05){beltTake(L.top,c);L.c[top]=c;send(c,[{x:0,y:MY+.75,z:L.z}]);c.holder=L}
     const t=L.c[top],busy=(t&&t.way)||(L.c[bot]&&L.c[bot].holder===L);
     if(L.t>1.1&&!busy){L.moving=true;L.target=(Math.round(L.u/PITCH)+1)*PITCH}
   }
-  L.c.forEach((c,i)=>{if(c&&!c.way&&c.holder===L){const p=loopPos(L.u+i*PITCH);place(c,0,p.y,L.z-p.o)}});
-}
-/* carton moves from the end of one conveyor on to the start of the next (same point, so no jump) */
-function handOver(a,b){const c=a.q[0];if(c&&!c.way&&c.s>=a.len-.01&&beltFree(b,0)){beltTake(a,c);beltPut(b,c,0)}}
-function divertStep(W){
-  const sd=XD-W.out.x0;
-  const onLift=L=>L.c.filter(Boolean).length;
-  for(const c of W.out.q){
-    if(c.line==null&&!c.way&&c.s>=sd-.1&&c.s<=sd+1e-6){
-      const a=W.out.q.filter(q=>q.line===0).length+onLift(W.lifts[0])+W.gbelt.q.length;
-      const b=W.cross.q.length+W.out2.q.length+onLift(W.lifts[1])+W.gb1.q.length+W.gx.q.length+W.gb2.q.length;
-      c.line=a<b?0:b<a?1:(W.flip^=1);if(c.line)c.stop=sd;
-    }
-  }
-  const c=W.out.q.find(c=>c.line===1&&!c.way&&c.s>=sd-.005);
-  if(c&&beltFree(W.cross,0)){beltTake(W.out,c);c.stop=null;beltPut(W.cross,c,0)}
-  handOver(W.cross,W.out2);handOver(W.gb1,W.gx);handOver(W.gx,W.gb2);
+  L.c.forEach((c,i)=>{if(c&&!c.way&&c.holder===L){const p=loopPos(L.u+i*PITCH);place(c,-p.o,p.y,L.z)}});
 }
 function addOrder(W,need){need=need||2+Math.floor(W.rnd()*3);const o={id:1000+ ++W.oid,need,loaded:0,state:'Waiting',at:W.t};W.orders.push(o);W.say(`Order ${o.id} received: ${need} pallets`);return o}
 function truckStep(W,d){
@@ -612,8 +588,7 @@ function step(W,dt){
   for(const r of W.robots)robotStep(W,r);
   for(const a of W.arms)armStep(W,a);
   for(const w of W.wrappers)wrapStep(W,w);
-  for(const b of [W.out,W.cross,W.out2,W.inn,W.gbelt,W.gb1,W.gx,W.gb2])beltStep(b,DT);
-  divertStep(W);
+  for(const b of [W.out,W.inn,W.gbelt])beltStep(b,DT);
   for(const L of W.lifts)liftStep(W,L);
   for(const s of W.stations){if(s.rise&&s.next&&(!s.p)){s.p=s.next;s.next=null;s.rise=false;send(s.p,[{x:s.x,y:.1,z:s.z}])}if(s.p&&!s.p.way&&s.p.load.length===0){s.full=false;s.taken=false}}
   W.docks.forEach(d=>truckStep(W,d));
@@ -754,13 +729,13 @@ function buildScene(cv){
   brandPlate(5,-12,MY-.34,11.67);
 
   /* ---------- raised storage deck ---------- */
-  box(25,.24,26,'#8d959e',-13.5,MY-.13,-1.5);
-  for(let x=-25.6;x<=-1.4;x+=6.05){sbox(.08,.08,25.4,'#2f5fa8',x,MY*.55,-1.5);for(const z of [-14.2,11.2])sbox(.3,MY-.25,.3,'#2f5fa8',x,(MY-.25)/2,z);sbox(.18,.3,26,'#2f5fa8',x,MY-.4,-1.5)}
-  box(25.1,.3,.12,'#2f5fa8',-13.5,MY-.2,11.5);
+  box(24.8,.24,26,'#8d959e',-13.6,MY-.13,-1.5);
+  for(let x=-25.6;x<=-2.3;x+=5.8){sbox(.08,.08,25.4,'#2f5fa8',x,MY*.55,-1.5);for(const z of [-14.2,11.2])sbox(.3,MY-.25,.3,'#2f5fa8',x,(MY-.25)/2,z);sbox(.18,.3,26,'#2f5fa8',x,MY-.4,-1.5)}
+  box(24.9,.3,.12,'#2f5fa8',-13.6,MY-.2,11.5);
   function rail(x1,z1,x2,z2){const L=Math.hypot(x2-x1,z2-z1),n=Math.max(1,Math.round(L/1.6)),ry=Math.atan2(x2-x1,z2-z1);
     for(let i=0;i<=n;i++)sbox(.06,1,.06,'#f2b705',x1+(x2-x1)*i/n,MY+.5,z1+(z2-z1)*i/n);
     for(const h of [.55,1])sbox(.05,.05,L,'#f2b705',(x1+x2)/2,MY+h,(z1+z2)/2,ry)}
-  rail(-26,11.45,XD-.55,11.45);rail(XD+.55,11.45,-1,11.45);rail(-26,-14.45,-26,11.45);rail(-1,-12.6,-1,9.5);rail(-1,-14.45,-1,-14.2);
+  rail(-26,11.45,-1.35,11.45);rail(-26,-14.45,-26,11.45);rail(-1.2,-12.6,-1.2,9.25);rail(-1.2,-14.45,-1.2,-14.2);
   for(let i=0;i<36;i++)sbox(1.3,.09,.34,'#59636e',-27.4,(i+.7)*MY/36,11.2-i*.6);
   /* production hatch feeding replenishment cartons */
   box(1.4,1.6,1.4,'#14808a',-1.75,MY+1.5,-13.4);for(const s of [-1,1])box(1.4,.7,.12,'#14808a',-1.75,MY+.35,-13.4+s*.64);
@@ -790,57 +765,52 @@ function buildScene(cv){
 
   /* ---------- conveyors ---------- */
   function belt(b,from,to){const a=from??b.x0-b.dir*.35,e=to??b.x0+b.dir*(b.len+.35),L=Math.abs(e-a),high=b.y>2&&b.z<11.4,cx=(a+e)/2,top=b.y-.2;
-    sbox(L,.04,.58,'#3a434c',cx,top-.05,b.z);for(const s of [-.34,.34])sbox(L,.14,.06,'#eef1f4',cx,top-.02,b.z+s);
-    let n=0;for(let x=Math.min(a,e);x<=Math.max(a,e);x+=.19)sbox(.09,.04,.56,n++%4?'#3f8a68':'#aab6bd',x,top-.018,b.z);
-    for(const s of [-.36,.36]){sbox(L,.025,.025,'#f4f6f8',cx,top+.16,b.z+s);for(let x=Math.min(a,e)+.15;x<Math.max(a,e);x+=1.2)sbox(.025,.16,.025,'#f4f6f8',x,top+.08,b.z+s)}
-    if(b.y<2){box(.5,.22,.3,'#e3e7ea',cx,top-.24,b.z);for(let x=Math.min(a,e)+.2;x<=Math.max(a,e);x+=2.4){sbox(.07,.07,.6,'#f4f6f8',x,.2,b.z);for(const s of [-.3,.3])sbox(.14,.03,.14,'#c9d0d6',x,.015,b.z+s)}}
-    const fl=high?MY:0;if(b.y<2||high)for(let x=Math.min(a,e)+.2;x<=Math.max(a,e);x+=2.4)for(const s of [-.3,.3])sbox(.07,top-fl-.1,.07,b.y<2?'#f4f6f8':'#59636e',x,fl+(top-fl-.1)/2,b.z+s)}
-  /* right-angle transfer conveyor running front to back */
-  function crossBelt(b,y){const a=b.z,e=b.z+b.dir*b.len,L=Math.abs(e-a),cz=(a+e)/2,top=y-.2,x=b.x0;
-    sbox(.58,.04,L,'#3a434c',x,top-.06,cz);for(const s of [-.34,.34])sbox(.06,.08,L-.7,'#eef1f4',x+s,top-.05,cz);
-    let n=0;for(let z=Math.min(a,e)-.28;z<=Math.max(a,e)+.28;z+=.19)sbox(.56,.04,.09,n++%3?'#2f9e62':'#c3cad1',x,top-.012,z);
-    for(const z of [Math.min(a,e)+.6,Math.max(a,e)-.6]){const fl=y>2&&z<11.4?MY:0;if(y<2||z<11.4)for(const s of [-.3,.3])sbox(.08,top-fl-.1,.08,'#59636e',x+s,fl+(top-fl-.1)/2,z)}}
-  const Wb=makeWorld();belt(Wb.out,undefined,-.62);belt(Wb.inn);crossBelt(Wb.cross,MY+.75);belt(Wb.out2,XD-.35,-.62);
-  /* one braced post carries the corner of the upper transfer over the deck edge */
-  sbox(.12,MY+.45,.12,'#d6dce2',XD,(MY+.45)/2,LZ2);sbox(.6,.06,.6,'#d6dce2',XD,MY+.47,LZ2);
-  belt(Wb.gbelt,.62);belt(Wb.gb1,.62,XR+.35);crossBelt(Wb.gx,.75);belt(Wb.gb2,XR-.35);
+    sbox(L,.04,.86,'#3a434c',cx,top-.05,b.z);for(const s of [-.48,.48])sbox(L,.14,.06,'#eef1f4',cx,top-.02,b.z+s);
+    let n=0;for(let x=Math.min(a,e);x<=Math.max(a,e);x+=.19)sbox(.09,.04,.88,n++%4?'#3f8a68':'#aab6bd',x,top-.018,b.z);
+    for(const s of [-.5,.5]){sbox(L,.025,.025,'#f4f6f8',cx,top+.16,b.z+s);for(let x=Math.min(a,e)+.15;x<Math.max(a,e);x+=1.2)sbox(.025,.16,.025,'#f4f6f8',x,top+.08,b.z+s)}
+    if(b.y<2){box(.5,.22,.5,'#e3e7ea',cx,top-.24,b.z);for(let x=Math.min(a,e)+.2;x<=Math.max(a,e);x+=2.4){sbox(.07,.07,.9,'#f4f6f8',x,.2,b.z);for(const s of [-.44,.44])sbox(.14,.03,.14,'#c9d0d6',x,.015,b.z+s)}}
+    const fl=high?MY:0;if(b.y<2||high)for(let x=Math.min(a,e)+.2;x<=Math.max(a,e);x+=2.4)for(const s of [-.44,.44])sbox(.07,top-fl-.1,.07,b.y<2?'#f4f6f8':'#59636e',x,fl+(top-fl-.1)/2,b.z+s)}
+  const Wb=makeWorld();belt(Wb.out,undefined,-.5);belt(Wb.inn);belt(Wb.gbelt,.5);
 
   /* palletising stations */
   for(const s of Wb.stations){sbox(1.4,.014,1.4,'#f2b705',s.x,.014,s.z);sbox(1.2,.016,1.2,'#5d646c',s.x,.016,s.z)}
   /* dispatch dock edge */
   for(const d of Wb.docks){for(const s of [-1,1])sbox(2.4,.015,.08,'#f2b705',WX-1.3,.015,d.z+s*1.2);sbox(.3,.2,2.4,'#30363c',WX+.3,.02,d.z)}
 
-  /* ---------- two vertical lifts: fork-type continuous lifts ---------- */
-  const BLUE='#5b84fa',TOP=MY+1.75,HX2=1.02;
+  /* ---------- vertical lift: fork-type continuous lift ----------
+     Cartons enter on the -x face at the top and leave on the +x face at the bottom. The carrier loop runs
+     along x: carriers are flat on the +x (carrying) side and hang upright on the -x (return) side. */
+  const BLUE='#5b84fa',TOP=MY+1.75;
   const rod=(r,len,c,x,y,z,parent,axis)=>{const m=new T.Mesh(cyl,M(c,{roughness:.35,metalness:.55}));m.scale.set(r,len,r);m.position.set(x,y,z);
     if(axis==='x')m.rotation.z=Math.PI/2;if(axis==='z')m.rotation.x=Math.PI/2;m.castShadow=true;(parent||scene).add(m);return m};
-  const shelves=Wb.lifts.map(lf=>{const LP=lf.z,ZB=LP-RW,Z0=ZB-.38,Z1=LP+.74,ZM=(Z0+Z1)/2,ZD=Z1-Z0;
+  const shelves=Wb.lifts.map(lf=>{const LP=lf.z,XB=-RW,X0=XB-.39,X1=1.06,XM=(X0+X1)/2,XD=X1-X0,HZ=1.14;
     /* corner posts and the slimmer uprights on every face */
-    for(const x of [-HX2,HX2])for(const z of [Z0,Z1])sbox(.12,TOP,.12,BLUE,x,TOP/2,z);
-    for(const x of [-.56,.56])for(const z of [Z0,Z1])sbox(.065,TOP-.1,.065,BLUE,x,TOP/2,z);
-    for(const x of [-HX2,HX2])for(const z of [LP-.5,LP+.47])sbox(.065,TOP-.1,.065,BLUE,x,TOP/2,z);
+    for(const x of [X0,X1])for(const z of [LP-HZ,LP+HZ])sbox(.12,TOP,.12,BLUE,x,TOP/2,z);
+    for(const x of [XB+.12,.5])for(const z of [LP-HZ,LP+HZ])sbox(.065,TOP-.1,.065,BLUE,x,TOP/2,z);
+    for(const x of [X0,X1])for(const z of [LP-.68,LP+.68])sbox(.065,TOP-.1,.065,BLUE,x,TOP/2,z);
     /* ring frames: floor, top of the base box, mid height, a double ring under the top landing, and the head */
-    for(const h of [.07,.4,1.95,5.1,MY+.02,MY+.3,MY+1.35,TOP-.05]){for(const z of [Z0,Z1])sbox(2*HX2+.12,.09,.08,BLUE,0,h,z);for(const x of [-HX2,HX2])sbox(.08,.09,ZD,BLUE,x,h,ZM)}
+    for(const h of [.07,.4,2.65,6.4,MY-.02,MY+.26,TOP-.05]){for(const z of [LP-HZ,LP+HZ])sbox(XD,.09,.08,BLUE,XM,h,z);
+      for(const x of [X0,X1]){if(h===.4){for(const s of [-1,1])sbox(.08,.09,HZ-.56,BLUE,x,h,LP+s*(HZ+.56)/2)}else sbox(.08,.09,2*HZ,BLUE,x,h,LP)}}
     /* flat square roof */
-    box(2*HX2+.18,.06,ZD+.18,'#8fb4ff',0,TOP+.03,ZM);
-    /* chains, sprockets and drive shafts */
-    for(const x of [-.6,.6]){for(const z of [LP,ZB])sbox(.045,MY,.035,'#1b2026',x,.75+MY/2,z);
-      for(const y of [.75,MY+.75]){for(const z of [LP,ZB]){rod(.13,.05,'#1b2026',x,y,z,null,'x');rod(.055,.09,'#7f8992',x,y,z,null,'x')}
-        sbox(.1,.14,ZD-.1,BLUE,x*1.22,y-.34,ZM)}}
-    for(const z of [LP,ZB])for(const y of [.75,MY+.75])rod(.028,2*HX2,'#2b3138',0,y-.34,z,null,'x');
-    /* geared motor in the base */
-    box(.36,.26,.3,'#2b3138',-.25,.27,ZM);rod(.13,.34,'#1b2026',.15,.28,ZM,null,'x');
+    box(XD+.18,.06,2*HZ+.18,'#8fb4ff',XM,TOP+.03,LP);
+    /* chains, sprockets, bearing rails and drive shafts */
+    for(const s of [-1,1]){const z=LP+s*.93;for(const x of [0,XB])sbox(.035,MY,.045,'#1b2026',x,.75+MY/2,z);
+      for(const y of [.75,MY+.75]){for(const x of [0,XB]){rod(.15,.05,'#1b2026',x,y,z,null,'z');rod(.06,.09,'#7f8992',x,y,z,null,'z')}
+        sbox(XD-.1,.14,.08,BLUE,XM,y-.36,LP+s*1.03)}}
+    for(const x of [0,XB])for(const y of [.75,MY+.75])rod(.028,2*HZ,'#2b3138',x,y-.36,LP,null,'z');
+    /* geared motor and drive belt in the base */
+    box(.34,.28,.42,'#2b3138',XM,.28,LP+.45);rod(.14,.36,'#1b2026',XM,.28,LP+.05,null,'z');rod(.022,XD-.5,'#1b2026',XM,.34,LP+.5,null,'x');
     /* large orange control cabinet on the front of the base box */
-    const CY=1.2,CZ=Z1+.1;box(1.06,1.18,.15,'#f7941d',-.1,CY,CZ);
-    box(.26,.16,.012,'#6e1c16',-.1,CY+.22,CZ+.082);
-    for(let i=0;i<3;i++)for(let j=0;j<2;j++)box(.045,.045,.014,j?'#2b3138':['#3ddc84','#ffd23c','#e5372b'][i],-.2+i*.1,CY+.02-j*.09,CZ+.083);
-    box(.035,.14,.025,'#2b3138',.32,CY,CZ+.085);
-    brandPlate(.72,-.1,CY-.36,CZ+.088);
-    /* carriers: a row of round white tubes on a blue back bar, which folds upright on the return side */
+    const CY=1.6,CZ=LP+HZ+.1,CX=XM-.08;box(1.32,1.6,.15,'#f7941d',CX,CY,CZ);
+    box(.36,.22,.012,'#6e1c16',CX,CY+.3,CZ+.082);
+    for(let i=0;i<3;i++)for(let j=0;j<2;j++)box(.06,.06,.014,j?'#2b3138':['#3ddc84','#ffd23c','#e5372b'][i],CX-.13+i*.13,CY+.02-j*.12,CZ+.083);
+    box(.045,.18,.025,'#2b3138',CX+.54,CY,CZ+.085);
+    brandPlate(.9,CX,CY-.5,CZ+.088);
+    /* carriers: a row of round white tubes between two blue side bars */
     return Array.from({length:NC},()=>{const g=new T.Group(),deck=new T.Group();deck.position.y=-.232;g.add(deck);
-      for(let i=0;i<9;i++){const z=-.32+i*.08;rod(.022,1.02,'#eef2f5',0,0,z,deck,'x')}
-      for(const x of [-.53,.53]){box(.05,.075,.76,BLUE,x,-.012,0,deck);box(.1,.07,.07,'#1b2026',x*1.1,-.012,0,deck)}
-      box(1.06,.035,.045,BLUE,0,-.045,-.36,deck);scene.add(g);return {g,deck}})});
+      for(let i=0;i<9;i++)rod(.023,1.68,'#eef2f5',-.4+i*.1,0,0,deck,'z');
+      for(const z of [-.86,.86]){box(.9,.075,.05,BLUE,0,-.012,z,deck);box(.07,.07,.1,'#1b2026',0,-.012,z*1.06,deck)}
+      box(.045,.035,1.72,BLUE,-.45,-.045,0,deck);scene.add(g);return {g,deck}})});
 
   /* ---------- 6-axis palletising robot arms ---------- */
   const L1=1.2,L2=1.15,ARM='#f28c28',JOINT='#252c34',upV=new T.Vector3(0,1,0),av=new T.Vector3();
@@ -956,7 +926,7 @@ function buildScene(cv){
     W.wrappers.forEach((w,i)=>{const v=wrapMesh[i],on=w.state==='wrapping';v.table.rotation.y=w.spin;
       const y=on?w.p.y+.02+.8*w.p.wrap:.4;v.car.position.y+=(y-v.car.position.y)*.25;v.sheet.visible=on;v.sheet.position.y=v.car.position.y;
       v.lamp.material.color.set(on?'#ffb02e':w.state==='done'?'#18c4cc':'#3ddc84')});
-    W.lifts.forEach((L,n)=>shelves[n].forEach((v,i)=>{const p=loopPos(L.u+i*PITCH),tilt=p.o/RW;v.g.position.set(0,p.y,L.z-p.o);v.deck.rotation.x=tilt*Math.PI/2;v.deck.position.y=-.232*(1-tilt)}));
+    W.lifts.forEach((L,n)=>shelves[n].forEach((v,i)=>{const p=loopPos(L.u+i*PITCH),tilt=p.o/RW;v.g.position.set(-p.o,p.y,L.z);v.deck.rotation.z=tilt*Math.PI/2;v.deck.position.y=-.232*(1-tilt)}));
     W.docks.forEach((d,i)=>{const t=d.truck;trucks[i].visible=t.state!=='away';trucks[i].position.x=WX+.4+t.off});
   }
   return {renderer,scene,camera,update,brands,robots,WX};
@@ -979,7 +949,7 @@ const VIEWS={
   overview:['Overview',[0,3,0],.12,.66,72],
   top:['Floor plan',[2,0,-2],0,1.53,66],
   deck:['Raised deck',[-12,MY,-1],.45,.78,30],
-  lift:['Vertical lifts',[0,5.1,11.6],-.62,.5,23],
+  lift:['Vertical lift',[0,5.2,10.4],.62,.46,21],
   pallet:['Palletising',[8.6,.8,8.8],-.4,.62,14],
   wrap:['Wrapping',[22.4,.8,2],-.35,.6,13],
   racks:['Pallet racks',[16,1.2,-5],.25,.75,27],
@@ -1020,7 +990,7 @@ function resize(){if(!S)return;S.renderer.setSize(innerWidth,innerHeight,false);
 addEventListener('resize',resize);
 
 /* ---------- labels ---------- */
-const zones=[['Carton racks',-12.8,MY+3,-6.6],['Carton conveyor',-16,MY+1.3,10.4],['Replenishment from production',-7,MY+1.6,-13.4],['Vertical lift 1',0,MY+3.9,9.8],['Vertical lift 2',0,MY+3.9,13],['30 ft (9.14 m) travel',1.4,MY*.55,13.2],['6-axis robot palletising',8.6,3,9.4],['Pallet wrapping',22.1,2.7,1.4],['Pallet racks',15,5,-10.5],['Dock 1',30.4,3.6,-8.8],['Dock 2',30.4,3.6,1.4],['Deck picker station',-18,MY+2.2,-11.7]];
+const zones=[['Carton racks',-12.8,MY+3,-6.6],['Carton conveyor',-16,MY+1.3,10.4],['Replenishment from production',-7,MY+1.6,-13.4],['Vertical lift',0,MY+3.2,10.4],['30 ft (9.14 m) travel',1.5,MY*.55,11.6],['6-axis robot palletising',8.6,3,9.4],['Pallet wrapping',22.1,2.7,1.4],['Pallet racks',15,5,-10.5],['Dock 1',30.4,3.6,-8.8],['Dock 2',30.4,3.6,1.4],['Deck picker station',-18,MY+2.2,-11.7]];
 const tags=$('#tags');const ztags=zones.map(z=>{const d=document.createElement('div');d.className='zone';d.textContent=z[0];tags.appendChild(d);return d});
 const rtags=new Map();
 const v3=S?new THREE.Vector3():null;
@@ -1066,7 +1036,7 @@ $('#how').onclick=()=>$('#win').classList.add('show');$('#close').onclick=()=>$(
 $('#win').onclick=e=>{if(e.target.id==='win')$('#win').classList.remove('show')};
 addEventListener('keydown',e=>{if(e.key==='Escape')$('#win').classList.remove('show')});
 $('#body').innerHTML=`<h2>Material flow</h2>
-<p>Cartons are kept on the raised deck in carton racks. Deck pickers put them on the conveyor, two vertical lifts bring them down 30 ft on their shelves (each feeding one robot arm), two 6-axis robot arms build pallets of 8 cartons, and pallet stacker AMRs take each pallet to a stretch wrapper, then to the racks, and load them into trucks when orders arrive. Production sends replenishment cartons in on the rear conveyor.</p>
+<p>Cartons are kept on the raised deck in carton racks. Deck pickers put them on the conveyor, the vertical lift brings them down 30 ft on its carriers, one conveyor passes both robot arms, two 6-axis robot arms build pallets of 8 cartons, and pallet stacker AMRs take each pallet to a stretch wrapper, then to the racks, and load them into trucks when orders arrive. Production sends replenishment cartons in on the rear conveyor.</p>
 <h3>Traffic rules</h3>
 <table>
 <tr><th>One-way lanes</th><td>Every stacker lane has one direction (yellow arrows).</td></tr>
